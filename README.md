@@ -13,9 +13,9 @@ to the first vehicle pose. There is no loop closure, so drift is expected.
 Tested on a synthetic scene with exact ground truth and on all ten scenes of nuScenes
 `v1.0-mini`.
 
-| Default settings | Ground points left out of ICP |
+| ICP on all points | Default: ground points left out of ICP |
 |---|---|
-| ![Smeared map](docs/images/scene-0061_default_map.png) | ![Sharp map](docs/images/scene-0061_ground_filtered_map.png) |
+| ![Smeared map](docs/images/scene-0061_all_points_map.png) | ![Sharp map](docs/images/scene-0061_default_map.png) |
 
 *nuScenes scene-0061, first 100 sweeps. White is free, black occupied, gray unknown.*
 
@@ -39,8 +39,7 @@ about conflicts of ROS packages, which do not affect this project.
 ### Synthetic scene, no data needed
 
 ```bash
-lidar-mapping synthetic --output runs/baseline
-lidar-mapping synthetic --config configs/ground_filtered.yaml --output runs/filtered
+lidar-mapping synthetic --output runs/synthetic
 ```
 
 ### nuScenes
@@ -63,8 +62,7 @@ lidar-mapping nuscenes --data-root datasets/nuscenes --scene scene-0061 \
 ```
 
 `--scene` takes a name or an index and defaults to the first scene. Keyframes and
-sweeps are both used, in time order. Repeat the run with
-`--config configs/ground_filtered.yaml` and compare the two; the results below explain why.
+sweeps are both used, in time order.
 
 ### Configuration
 
@@ -94,7 +92,7 @@ First 100 sweeps (about 5 s) of each scene, compared with the dataset's ego pose
 "Path ratio" is estimated over true path length, so 1.00 is ideal. "Error" is the final
 horizontal position error.
 
-| Scene | Distance driven | Default: path ratio | Default: error | Filtered: path ratio | Filtered: error |
+| Scene | Distance driven | All points: path ratio | All points: error | Default: path ratio | Default: error |
 |---|---:|---:|---:|---:|---:|
 | scene-0061 | 38.2 m | 0.67 | 12.5 m | 0.96 | 2.0 m |
 | scene-0103 | 42.9 m | 0.67 | 14.2 m | 0.96 | 1.9 m |
@@ -107,20 +105,20 @@ horizontal position error.
 | scene-1094 | 7.9 m | 0.99 | 1.1 m | 1.04 | 0.5 m |
 | scene-1100 | parked | - | 0.7 m | - | 0.5 m |
 
-scene-0796 used `--set mapping.size_m=200`, because the filtered estimate leaves the
-default map after 78 sweeps.
+scene-0796 used `--set mapping.size_m=200`, because the estimate leaves the default
+map after 78 sweeps.
 
-**The default settings usually underestimate motion by about a third, and the quality
+**With all points, ICP usually underestimates motion by about a third, and the quality
 checks do not notice.** Each LiDAR beam draws a ring on the ground. The rings are centred
 on the sensor and travel with it, so they look much the same in every scan. ICP matches
 ring to ring, concludes that those points did not move, and pulls the whole estimate
 towards zero. Fitness stays near 1.0 because every point finds a neighbour. High fitness
 means the clouds overlap, not that the motion is right.
 
-![Diagnostics](docs/images/scene-0061_default_diagnostics.png)
+![Diagnostics with all points](docs/images/scene-0061_all_points_diagnostics.png)
 
-`configs/ground_filtered.yaml` leaves points below 0.3 m out of ICP and is the
-recommended setting. The defaults are kept as the plain baseline for comparison.
+By default, points below 0.3 m are therefore left out of ICP. Use
+`--config configs/all_points.yaml` to reproduce the all-points results.
 
 **The filter does not fix everything.** scene-0655 still recovers only 74% of the motion.
 The road there runs between long parallel walls, which look the same as the vehicle moves
@@ -132,7 +130,7 @@ try. In the two parked scenes the estimate still wanders by 0.5 to 0.8 m.
 
 60 scans, 29.5 m, exact ground truth:
 
-| | Default | Ground filtered |
+| | All points | Default |
 |---|---:|---:|
 | Path ratio | 0.62 | 1.01 |
 | Final horizontal error | 11.34 m | 0.28 m |
@@ -147,7 +145,7 @@ roll, which is why the 3D error is larger. The 2D map barely depends on those.
 
 nuScenes scene-0061, 100 sweeps, on an AMD Ryzen 9 5900HX under WSL2:
 
-| Stage, median per sweep | Default | Ground filtered |
+| Stage, median per sweep | All points | Default |
 |---|---:|---:|
 | Loading (files cached by the system) | 1.6 ms | 0.5 ms |
 | Preprocessing | 3.1 ms | 2.6 ms |

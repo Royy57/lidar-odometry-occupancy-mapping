@@ -48,7 +48,7 @@ def test_cap_is_deterministic_and_leaves_mapping_points_alone():
     assert len(a.mapping_points) == np.count_nonzero(distance >= 2)
 
 
-def test_optional_height_filter_applies_to_registration_only():
+def test_height_filter_applies_to_registration_only():
     points = np.random.default_rng(0).uniform([-20, -20, -2], [20, 20, 2], (2000, 3))
     prepared = prepare_scan(scan_of(points), PreprocessingConfig(registration_min_height_m=0.5))
     assert prepared.registration_points[:, 2].min() >= 0.5

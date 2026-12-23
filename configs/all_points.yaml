@@ -1,0 +1,7 @@
+# Baseline for comparison: ICP uses every point, including the ground.
+#
+# Ground returns form rings centred on the sensor. The rings travel with the
+# vehicle, so nearest-neighbour matching between them favours "no motion" and
+# the trajectory comes out too short. Everything not listed keeps its default.
+preprocessing:
+  registration_min_height_m: null

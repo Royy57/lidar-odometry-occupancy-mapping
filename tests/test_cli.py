@@ -12,7 +12,6 @@ from lidar_mapping.scans import Scan
 from lidar_mapping.synthetic import SyntheticScanSource, SyntheticWorld
 
 FAST = ["--set", "synthetic.n_azimuths=360"]
-FILTERED = ["--set", "preprocessing.registration_min_height_m=0.3"]
 
 
 def metadata(path):
@@ -30,7 +29,7 @@ def synthetic(output, *extra, scans=8):
 
 def test_synthetic_run_writes_every_output(tmp_path):
     out = tmp_path / "run"
-    assert synthetic(out, *FILTERED) == 0
+    assert synthetic(out) == 0
     assert {p.name for p in out.iterdir()} == {
         *("config.yaml", "scans.csv", "trajectory.csv", "map.npz", "run.json"),
         *("occupancy_map.png", "trajectory.png", "diagnostics.png"),
@@ -78,7 +77,7 @@ def test_first_scan_rejection_still_writes_metadata(tmp_path):
 
 
 def test_leaving_the_map_stops_with_a_warning(tmp_path, capsys):
-    assert synthetic(tmp_path, *FILTERED, "--set", "mapping.size_m=6") == 5
+    assert synthetic(tmp_path, "--set", "mapping.size_m=6") == 5
     meta = metadata(tmp_path)
     assert meta["status"] == "left_map"
     assert meta["scans"]["mapped"] == meta["scans"]["posed"] - 1

@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 import yaml
 
@@ -5,8 +7,9 @@ from lidar_mapping.config import Config, load_config
 from lidar_mapping.errors import ConfigError
 
 
-def test_defaults_match_design():
+def test_default_values():
     c = Config()
+    assert c.preprocessing.registration_min_height_m == 0.3
     assert (c.preprocessing.min_range_m, c.preprocessing.max_range_m) == (2.0, 35.0)
     assert c.preprocessing.voxel_size_m == 0.4
     assert c.preprocessing.max_registration_points == 12_000
@@ -20,7 +23,7 @@ def test_defaults_match_design():
 
 
 def test_effective_values_round_trip_through_yaml(tmp_path):
-    original = load_config(overrides=["preprocessing.registration_min_height_m=0.3"])
+    original = load_config(overrides=["preprocessing.registration_min_height_m=null"])
     path = tmp_path / "config.yaml"
     path.write_text(yaml.safe_dump(original.to_dict()))
     assert load_config(path) == original
@@ -64,3 +67,8 @@ def test_missing_or_malformed_file(tmp_path):
     (tmp_path / "list.yaml").write_text("- 1\n")
     with pytest.raises(ConfigError):
         load_config(tmp_path / "list.yaml")
+
+
+def test_all_points_preset_only_disables_the_height_filter():
+    preset = load_config(Path(__file__).parents[1] / "configs/all_points.yaml")
+    assert preset == load_config(overrides=["preprocessing.registration_min_height_m=null"])

@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from lidar_mapping.config import Config, RegistrationConfig, SyntheticConfig
+from lidar_mapping.config import PreprocessingConfig, RegistrationConfig, SyntheticConfig
 from lidar_mapping.odometry import FrameToFrameOdometry
 from lidar_mapping.preprocessing import prepare_scan
 from lidar_mapping.registration import Registration, register, rejection_reason
@@ -62,16 +62,27 @@ def test_poses_compose_in_the_moving_frame():
     assert np.degrees(yaw_of(pose)) == pytest.approx(60, abs=0.1)
 
 
-def test_ray_cast_scene_moves_forward():
+def ray_cast_forward_motion(preprocessing):
+    """Estimated x of each pose over six scans, 2.5 m of driving."""
     world = SyntheticWorld(SyntheticConfig(), 6)
     odometry = FrameToFrameOdometry(CONFIG)
-    x = [
-        odometry.update(prepare_scan(scan, Config().preprocessing).registration_points).T_world_ego[
-            0, 3
-        ]
+    return [
+        odometry.update(prepare_scan(scan, preprocessing).registration_points).T_world_ego[0, 3]
         for scan in SyntheticScanSource(world)
     ]
+
+
+def test_ray_cast_scene_moves_forward_by_the_right_amount():
+    x = ray_cast_forward_motion(PreprocessingConfig())
     assert np.all(np.diff(x) > 0)
+    assert x[-1] == pytest.approx(2.5, rel=0.1)
+
+
+def test_ground_rings_shorten_the_estimate():
+    """Documents why ground points are left out of ICP by default."""
+    x = ray_cast_forward_motion(PreprocessingConfig(registration_min_height_m=None))
+    assert np.all(np.diff(x) > 0)
+    assert x[-1] < 0.8 * 2.5
 
 
 def result_with(**changes):

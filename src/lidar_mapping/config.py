@@ -20,8 +20,10 @@ class PreprocessingConfig:
     max_range_m: float = 35.0
     voxel_size_m: float = 0.4
     max_registration_points: int = 12_000
-    registration_min_height_m: float | None = None
-    """Optional ego-frame height below which points are left out of ICP. None keeps all."""
+    registration_min_height_m: float | None = 0.3
+    """Ego-frame height below which points are left out of ICP. None keeps all points.
+
+    Ground rings travel with the sensor and bias ICP towards zero motion."""
     sampling_seed: int = 0
 
 
