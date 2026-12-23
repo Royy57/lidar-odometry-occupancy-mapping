@@ -45,8 +45,9 @@ lidar-mapping synthetic --config configs/ground_filtered.yaml --output runs/filt
 
 ### nuScenes
 
-Download `v1.0-mini` (4.2 GB) from the nuScenes website and extract it outside this
-repository. Nothing is downloaded automatically. The data root must contain:
+Download `v1.0-mini` (4.2 GB) from the nuScenes website and extract it, for example to
+`datasets/nuscenes` in this folder. Keep it out of Git. Nothing is downloaded
+automatically. The data root must contain:
 
 ```text
 <data-root>/
@@ -57,7 +58,7 @@ repository. Nothing is downloaded automatically. The data root must contain:
 ```
 
 ```bash
-lidar-mapping nuscenes --data-root /path/to/nuscenes --scene scene-0061 \
+lidar-mapping nuscenes --data-root datasets/nuscenes --scene scene-0061 \
     --max-scans 100 --output runs/scene-0061
 ```
 
