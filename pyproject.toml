@@ -28,7 +28,9 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers"
+# The "no:" entries stop pytest from loading ROS 2 plugins, which a sourced ROS
+# workspace exposes through PYTHONPATH and which need packages not installed here.
+addopts = "-ra --strict-markers -p no:launch_testing -p no:launch_ros"
 
 [tool.ruff]
 line-length = 100

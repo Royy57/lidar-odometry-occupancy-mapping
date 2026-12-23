@@ -10,15 +10,14 @@ bird's-eye map from those estimates. Written for [nuScenes](https://www.nuscenes
 It runs on the CPU, one scan at a time. "Localization" here means odometry relative
 to the first vehicle pose. There is no loop closure, so drift is expected.
 
-> **Validation status.** All results below come from a synthetic scene. The nuScenes
-> code path is tested with the real devkit on a small generated fixture, but it has
-> **not yet been run on nuScenes data**, which was not available during development.
+Tested on a synthetic scene with exact ground truth and on all ten scenes of nuScenes
+`v1.0-mini`.
 
 | Default settings | Ground points left out of ICP |
 |---|---|
-| ![Smeared map](docs/images/synthetic_baseline_map.png) | ![Sharp map](docs/images/synthetic_ground_filtered_map.png) |
+| ![Smeared map](docs/images/scene-0061_default_map.png) | ![Sharp map](docs/images/scene-0061_ground_filtered_map.png) |
 
-*Synthetic scene, 60 scans. White is free, black occupied, gray unknown.*
+*nuScenes scene-0061, first 100 sweeps. White is free, black occupied, gray unknown.*
 
 ## Installation
 
@@ -27,14 +26,13 @@ Needs Python 3.10 on Linux (the tested combination; `pyproject.toml` allows 3.10
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-unset PYTHONPATH                      # only matters if ROS is sourced, see below
 pip install -r requirements.lock      # exact tested versions
 pip install --no-deps -e .
 pytest                                # optional check
 ```
 
-A sourced ROS 2 workspace sets `PYTHONPATH`, which leaks its packages into the virtual
-environment and stops pytest from starting. Unset it in the shell you use for this project.
+This also works in a shell with a ROS 2 workspace sourced. In that case pip may warn
+about conflicts of ROS packages, which do not affect this project.
 
 ## Usage
 
@@ -47,7 +45,7 @@ lidar-mapping synthetic --config configs/ground_filtered.yaml --output runs/filt
 
 ### nuScenes
 
-Download `v1.0-mini` from the nuScenes website and extract it anywhere outside this
+Download `v1.0-mini` (4.2 GB) from the nuScenes website and extract it outside this
 repository. Nothing is downloaded automatically. The data root must contain:
 
 ```text
@@ -65,7 +63,7 @@ lidar-mapping nuscenes --data-root /path/to/nuscenes --scene scene-0061 \
 
 `--scene` takes a name or an index and defaults to the first scene. Keyframes and
 sweeps are both used, in time order. Repeat the run with
-`--config configs/ground_filtered.yaml` and compare the two; the next section explains why.
+`--config configs/ground_filtered.yaml` and compare the two; the results below explain why.
 
 ### Configuration
 
@@ -87,51 +85,77 @@ out-of-range values are errors. The effective values are saved with each run.
 | `run.json` | Status, metrics, timing, package versions, git commit |
 | `config.yaml` | Effective configuration; can be passed back with `--config` |
 
-## Results on the synthetic scene
+## Results
 
-60 scans, 29.5 m driven at 0.5 m per scan:
+### nuScenes v1.0-mini
 
-| | Default (design settings) | Ground filtered |
+First 100 sweeps (about 5 s) of each scene, compared with the dataset's ego poses.
+"Path ratio" is estimated over true path length, so 1.00 is ideal. "Error" is the final
+horizontal position error.
+
+| Scene | Distance driven | Default: path ratio | Default: error | Filtered: path ratio | Filtered: error |
+|---|---:|---:|---:|---:|---:|
+| scene-0061 | 38.2 m | 0.67 | 12.5 m | 0.96 | 2.0 m |
+| scene-0103 | 42.9 m | 0.67 | 14.2 m | 0.96 | 1.9 m |
+| scene-0553 | parked | - | 0.8 m | - | 0.7 m |
+| scene-0655 | 41.5 m | 0.39 | 25.5 m | 0.74 | 11.0 m |
+| scene-0757 | 21.3 m | 0.67 | 8.0 m | 0.93 | 1.8 m |
+| scene-0796 | 62.0 m | 0.59 | 26.6 m | 0.99 | 0.9 m |
+| scene-0916 | 21.6 m | 0.77 | 5.4 m | 0.95 | 1.1 m |
+| scene-1077 | 44.0 m | 0.72 | 12.4 m | 1.01 | 1.2 m |
+| scene-1094 | 7.9 m | 0.99 | 1.1 m | 1.04 | 0.5 m |
+| scene-1100 | parked | - | 0.7 m | - | 0.5 m |
+
+scene-0796 used `--set mapping.size_m=200`, because the filtered estimate leaves the
+default map after 78 sweeps.
+
+**The default settings usually underestimate motion by about a third, and the quality
+checks do not notice.** Each LiDAR beam draws a ring on the ground. The rings are centred
+on the sensor and travel with it, so they look much the same in every scan. ICP matches
+ring to ring, concludes that those points did not move, and pulls the whole estimate
+towards zero. Fitness stays near 1.0 because every point finds a neighbour. High fitness
+means the clouds overlap, not that the motion is right.
+
+![Diagnostics](docs/images/scene-0061_default_diagnostics.png)
+
+`configs/ground_filtered.yaml` leaves points below 0.3 m out of ICP and is the
+recommended setting. The defaults are kept as the plain baseline for comparison.
+
+**The filter does not fix everything.** scene-0655 still recovers only 74% of the motion.
+The road there runs between long parallel walls, which look the same as the vehicle moves
+along them, so little is left to fix the forward position. Raising the height limit made
+it worse (0.62 at 1.0 m). Point-to-plane ICP or a motion prior would be the next thing to
+try. In the two parked scenes the estimate still wanders by 0.5 to 0.8 m.
+
+### Synthetic scene
+
+60 scans, 29.5 m, exact ground truth:
+
+| | Default | Ground filtered |
 |---|---:|---:|
-| Estimated / true path length | 0.62 | 1.01 |
+| Path ratio | 0.62 | 1.01 |
 | Final horizontal error | 11.34 m | 0.28 m |
 | Final 3D error | 11.34 m | 0.98 m |
 | Final heading error | -0.97° | 0.47° |
-| Translation error per scan, RMS | 0.200 m | 0.044 m |
-| Mean ICP fitness | about 1.0 | about 1.0 |
 
-**The default settings underestimate motion by more than a third, and the quality
-checks do not notice.** Each LiDAR beam draws a ring on flat ground. The rings are
-centred on the sensor and travel with it, so they look the same in every scan. ICP
-matches ring to ring, concludes that those points did not move, and pulls the whole
-estimate towards zero. Fitness stays near 1.0 because every point finds a neighbour.
-High fitness means the clouds overlap, not that the motion is right.
-
-![Diagnostics](docs/images/synthetic_baseline_diagnostics.png)
-
-Leaving points below 0.3 m out of ICP removes the effect. Over four other scene seeds
-(30 scans each) the path ratio was 0.62 to 0.68 with all points and 0.94 to 1.05 with
-the filter. The cost is a weaker hold on height, pitch and roll, which is why the
-filtered 3D error exceeds its horizontal error. The 2D map barely depends on those.
-
-The filter is off by default because the defaults follow [the design](context/design.md)
-and the evidence so far is synthetic. The synthetic road is perfectly flat, so the size
-of the effect on real roads may differ.
+Over four other scene seeds (30 scans each) the path ratio was 0.62 to 0.68 with all
+points and 0.94 to 1.05 with the filter. The filter weakens the hold on height, pitch and
+roll, which is why the 3D error is larger. The 2D map barely depends on those.
 
 ### Performance
 
-Measured on an AMD Ryzen 9 5900HX under WSL2, synthetic scans of about 30,000 rays:
+nuScenes scene-0061, 100 sweeps, on an AMD Ryzen 9 5900HX under WSL2:
 
-| Stage, median per scan | Default | Ground filtered |
+| Stage, median per sweep | Default | Ground filtered |
 |---|---:|---:|
-| Preprocessing | 3.9 ms | 3.3 ms |
-| ICP | 9.1 ms | 4.4 ms |
-| Mapping | 6.0 ms | 5.8 ms |
+| Loading (files cached by the system) | 1.6 ms | 0.5 ms |
+| Preprocessing | 3.1 ms | 2.6 ms |
+| ICP | 6.2 ms | 4.1 ms |
+| Mapping | 4.0 ms | 3.9 ms |
 
-That is under 20 ms per scan, against 50 ms between nuScenes sweeps. Generating a
-synthetic scan takes a further 210 ms and dominates the run time. Peak memory was
-410 MiB including plotting. Without plotting it was 275 MiB after 50 scans and 277 MiB
-after 200, so it does not grow noticeably with run length.
+That is about 15 ms or less per sweep, against 50 ms between sweeps. Peak memory was
+540 MiB, which includes the dataset tables and plotting. It does not grow noticeably with
+run length: synthetic runs of 50 and 200 scans peaked at 275 and 277 MiB.
 
 ## How it works
 
@@ -222,5 +246,8 @@ pytest
 ruff check . && ruff format --check .
 ```
 
-See [docs/verification.md](docs/verification.md) for what is checked and
-[STATUS.md](STATUS.md) for the progress log.
+## Data credit
+
+The nuScenes figures and results are derived from the
+[nuScenes dataset](https://www.nuscenes.org/) by Motional, which has its own
+[terms of use](https://www.nuscenes.org/terms-of-use). The dataset is not included here.
