@@ -1,0 +1,7 @@
+# Leaves near-ground points out of ICP. Mapping is unaffected.
+#
+# Ground returns form rings centred on the sensor. The rings travel with the
+# vehicle, so nearest-neighbour matching between them favours "no motion".
+# Everything not listed here keeps its default value.
+preprocessing:
+  registration_min_height_m: 0.3

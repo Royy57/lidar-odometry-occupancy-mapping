@@ -21,7 +21,6 @@ dist/
 /runs/
 /outputs/
 
-# Local tool settings
-.claude/
+# Editor settings
 .vscode/
 .idea/
