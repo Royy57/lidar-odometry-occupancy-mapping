@@ -250,3 +250,7 @@ ruff check . && ruff format --check .
 The nuScenes figures and results are derived from the
 [nuScenes dataset](https://www.nuscenes.org/) by Motional, which has its own
 [terms of use](https://www.nuscenes.org/terms-of-use). The dataset is not included here.
+
+## License
+
+[MIT](LICENSE)
