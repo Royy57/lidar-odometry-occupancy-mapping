@@ -26,9 +26,7 @@ Needs Python 3.10 on Linux (the tested combination; `pyproject.toml` allows 3.10
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.lock      # exact tested versions
-pip install --no-deps -e .
-pytest                                # optional check
+pip install -e .
 ```
 
 This also works in a shell with a ROS 2 workspace sourced. In that case pip may warn
@@ -141,21 +139,6 @@ Over four other scene seeds (30 scans each) the path ratio was 0.62 to 0.68 with
 points and 0.94 to 1.05 with the filter. The filter weakens the hold on height, pitch and
 roll, which is why the 3D error is larger. The 2D map barely depends on those.
 
-### Performance
-
-nuScenes scene-0061, 100 sweeps, on an AMD Ryzen 9 5900HX under WSL2:
-
-| Stage, median per sweep | All points | Default |
-|---|---:|---:|
-| Loading (files cached by the system) | 1.6 ms | 0.5 ms |
-| Preprocessing | 3.1 ms | 2.6 ms |
-| ICP | 6.2 ms | 4.1 ms |
-| Mapping | 4.0 ms | 3.9 ms |
-
-That is about 15 ms or less per sweep, against 50 ms between sweeps. Peak memory was
-540 MiB, which includes the dataset tables and plotting. It does not grow noticeably with
-run length: synthetic runs of 50 and 200 scans peaked at 275 and 277 MiB.
-
 ## How it works
 
 ```text
@@ -199,23 +182,6 @@ Row grows with y and column with x. For each scan:
    changes at most once per scan, a return wins over a crossing, and values are
    limited to [-4, 4].
 
-## Failure handling
-
-A failed check stops the run. Everything computed so far is saved, the reason goes to
-stderr and `run.json`, and the exit status says what happened:
-
-| Exit | Meaning |
-|---:|---|
-| 0 | Completed |
-| 2 | Bad arguments or configuration; nothing written |
-| 3 | Data missing, unreadable or inconsistent; the message names the token and path |
-| 4 | Registration rejected: fewer than 100 points, no correspondences, invalid transform, fitness below 0.25 or RMSE above 0.8 m |
-| 5 | The sensor left the map; increase `mapping.size_m` |
-| 130 | Interrupted |
-
-The default map reaches 50 m in each direction, which a car at 10 m/s leaves after
-about 100 sweeps.
-
 ## Reading the map: known artifacts
 
 - **Drift.** Every pose builds on the previous one and nothing corrects past errors.
@@ -235,13 +201,13 @@ about 100 sweeps.
   corridor. Compare the path length with the reference where one exists.
 - The reference is the dataset's ego pose, itself an estimate. Trajectories are compared
   from a shared start without fitting an alignment, so errors include all drift.
-- Repeated runs on one machine agree to within 1e-9 in every pose entry in the test
-  suite. Other machines or library versions may differ slightly.
+- Repeated runs on one machine agree to within 1e-9 in every pose entry. Other
+  machines or library versions may differ slightly.
 
 ## Development
 
 ```bash
-pytest
+pip install -e ".[dev]"
 ruff check . && ruff format --check .
 ```
 
