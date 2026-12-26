@@ -1,5 +1,7 @@
 # LiDAR odometry and occupancy mapping
 
+![Map growing as the vehicle drives, next to the front camera](docs/images/scene-0916_mapping.gif)
+
 Estimates a vehicle's motion from consecutive LiDAR scans and draws a probabilistic
 bird's-eye map from those estimates. Written for [nuScenes](https://www.nuscenes.org/).
 
@@ -13,11 +15,15 @@ to the first vehicle pose. There is no loop closure, so drift is expected.
 Tested on a synthetic scene with exact ground truth and on all ten scenes of nuScenes
 `v1.0-mini`.
 
-| ICP on all points | Default: ground points left out of ICP |
-|---|---|
-| ![Smeared map](docs/images/scene-0061_all_points_map.png) | ![Sharp map](docs/images/scene-0061_default_map.png) |
+**Leaving ground points out of ICP makes the difference.** Same scene, same code, one
+setting changed ([why](#nuscenes-v10-mini)):
 
-*nuScenes scene-0061, first 100 sweeps. White is free, black occupied, gray unknown.*
+![Side by side: smeared map with all points, sharp map without ground points](docs/images/scene-0916_comparison.gif)
+
+All 399 LiDAR sweeps of the scene, placed with the estimated trajectory and coloured by
+height. The orange arc beside the start of the path is the trail of a moving bus.
+
+![Bird's-eye view coloured by height](docs/images/scene-0916_birds_eye.png)
 
 ## Installation
 
@@ -62,6 +68,20 @@ lidar-mapping nuscenes --data-root datasets/nuscenes --scene scene-0061 \
 `--scene` takes a name or an index and defaults to the first scene. Keyframes and
 sweeps are both used, in time order.
 
+A full scene has about 400 sweeps and usually needs a larger map, for example
+`--set mapping.size_m=700`, which is enough for every scene in `v1.0-mini`.
+
+### Animations and bird's-eye view
+
+```bash
+lidar-mapping showcase --data-root datasets/nuscenes --scene scene-0916 \
+    --set mapping.size_m=240 --output runs/showcase
+```
+
+This writes the three figures at the top of this page. It also needs the images in
+`samples/CAM_FRONT` and `sweeps/CAM_FRONT`, which are only displayed, never used for
+estimation.
+
 ### Configuration
 
 Every numerical setting is a field in [config.py](src/lidar_mapping/config.py). Change
@@ -86,43 +106,50 @@ out-of-range values are errors. The effective values are saved with each run.
 
 ### nuScenes v1.0-mini
 
-First 100 sweeps (about 5 s) of each scene, compared with the dataset's ego poses.
-"Path ratio" is estimated over true path length, so 1.00 is ideal. "Error" is the final
-horizontal position error.
+All sweeps (about 20 s) of each scene, compared with the dataset's ego poses. "Path ratio"
+is estimated over true path length, so 1.00 is ideal. "Error" is the final horizontal
+position error.
 
-| Scene | Distance driven | All points: path ratio | All points: error | Default: path ratio | Default: error |
-|---|---:|---:|---:|---:|---:|
-| scene-0061 | 38.2 m | 0.67 | 12.5 m | 0.96 | 2.0 m |
-| scene-0103 | 42.9 m | 0.67 | 14.2 m | 0.96 | 1.9 m |
-| scene-0553 | parked | - | 0.8 m | - | 0.7 m |
-| scene-0655 | 41.5 m | 0.39 | 25.5 m | 0.74 | 11.0 m |
-| scene-0757 | 21.3 m | 0.67 | 8.0 m | 0.93 | 1.8 m |
-| scene-0796 | 62.0 m | 0.59 | 26.6 m | 0.99 | 0.9 m |
-| scene-0916 | 21.6 m | 0.77 | 5.4 m | 0.95 | 1.1 m |
-| scene-1077 | 44.0 m | 0.72 | 12.4 m | 1.01 | 1.2 m |
-| scene-1094 | 7.9 m | 0.99 | 1.1 m | 1.04 | 0.5 m |
-| scene-1100 | parked | - | 0.7 m | - | 0.5 m |
+| Scene | Distance driven | All points: path ratio | All points: error | Default: path ratio | Default: error | Default: heading error |
+|---|---:|---:|---:|---:|---:|---:|
+| scene-0061 | 91.3 m | 0.69 | 22.6 m | 0.95 | 4.8 m | -13.9° |
+| scene-0103 | 117.9 m | 0.68 | 38.7 m | 0.96 | 5.2 m | 1.1° |
+| scene-0553 | parked | - | 2.2 m | - | 2.4 m | 7.5° |
+| scene-0655 | 162.9 m | 0.56 | 73.0 m | 0.91 | 19.5 m | -7.4° |
+| scene-0757 | 27.3 m | 0.84 | 10.9 m | 1.09 | 3.9 m | 3.4° |
+| scene-0796 | 236.9 m | 0.66 | 101.2 m | 0.98 | 12.2 m | -1.7° |
+| scene-0916 | 93.5 m | 0.76 | 16.7 m | 0.96 | 5.3 m | -2.4° |
+| scene-1077 | 252.0 m | 0.74 | 73.5 m | 1.01 | 13.0 m | -2.6° |
+| scene-1094 | 126.4 m | 0.79 | 37.4 m | 1.00 | 21.3 m | -15.6° |
+| scene-1100 | 1.1 m | - | 1.3 m | - | 1.3 m | 1.7° |
 
-scene-0796 used `--set mapping.size_m=200`, because the estimate leaves the default
-map after 78 sweeps.
+These runs used `--set mapping.size_m=700`.
 
-**With all points, ICP usually underestimates motion by about a third, and the quality
+**With all points, ICP underestimates motion by 16 to 44%, and the quality
 checks do not notice.** Each LiDAR beam draws a ring on the ground. The rings are centred
 on the sensor and travel with it, so they look much the same in every scan. ICP matches
 ring to ring, concludes that those points did not move, and pulls the whole estimate
 towards zero. Fitness stays near 1.0 because every point finds a neighbour. High fitness
 means the clouds overlap, not that the motion is right.
 
+| ICP on all points | Default: ground points left out of ICP |
+|---|---|
+| ![Smeared map](docs/images/scene-0061_all_points_map.png) | ![Sharp map](docs/images/scene-0061_default_map.png) |
+
+*nuScenes scene-0061, first 100 sweeps. White is free, black occupied, gray unknown.*
+
 ![Diagnostics with all points](docs/images/scene-0061_all_points_diagnostics.png)
 
 By default, points below 0.3 m are therefore left out of ICP. Use
 `--config configs/all_points.yaml` to reproduce the all-points results.
 
-**The filter does not fix everything.** scene-0655 still recovers only 74% of the motion.
-The road there runs between long parallel walls, which look the same as the vehicle moves
-along them, so little is left to fix the forward position. Raising the height limit made
-it worse (0.62 at 1.0 m). Point-to-plane ICP or a motion prior would be the next thing to
-try. In the two parked scenes the estimate still wanders by 0.5 to 0.8 m.
+**The filter does not fix everything.** Heading drift remains, up to 16° in scene-1094, and
+it turns into position error as the vehicle drives on. scene-0655 recovers 91% of the
+distance overall but only 74% over its first 100 sweeps. The road there runs between long
+parallel walls, which look the same as the vehicle moves along them, so little is left to
+fix the forward position. Raising the height limit made that part worse (0.62 at 1.0 m).
+Point-to-plane ICP or a motion prior would be the next thing to try. When the vehicle
+stands almost still, as in scene-0553 and scene-1100, the estimate wanders by 1 to 2.5 m.
 
 ### Synthetic scene
 
@@ -213,7 +240,7 @@ ruff check . && ruff format --check .
 
 ## Data credit
 
-The nuScenes figures and results are derived from the
+The nuScenes figures, including the camera images, and the results are derived from the
 [nuScenes dataset](https://www.nuscenes.org/) by Motional, which has its own
 [terms of use](https://www.nuscenes.org/terms-of-use). The dataset is not included here.
 

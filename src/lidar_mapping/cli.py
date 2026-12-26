@@ -47,11 +47,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     synthetic.add_argument("--scans", type=_positive, default=60, help="scans to generate")
 
-    nuscenes = commands.add_parser("nuscenes", parents=[common], help="run on one nuScenes scene")
-    nuscenes.add_argument("--data-root", type=Path, required=True, help="extracted dataset")
-    nuscenes.add_argument("--version", default="v1.0-mini", help="default: %(default)s")
-    nuscenes.add_argument("--scene", default="0", help="scene name or index; default: first scene")
-    nuscenes.add_argument("--max-scans", type=_positive, help="stop after this many sweeps")
+    data = argparse.ArgumentParser(add_help=False)
+    data.add_argument("--data-root", type=Path, required=True, help="extracted dataset")
+    data.add_argument("--version", default="v1.0-mini", help="default: %(default)s")
+    data.add_argument("--scene", default="0", help="scene name or index; default: first scene")
+    data.add_argument("--max-scans", type=_positive, help="stop after this many sweeps")
+    commands.add_parser("nuscenes", parents=[common, data], help="run on one nuScenes scene")
+    commands.add_parser(
+        "showcase",
+        parents=[common, data],
+        help="draw animations and a bird's-eye view of one nuScenes scene",
+    )
     return parser
 
 
@@ -63,6 +69,8 @@ def main(argv: list[str] | None = None) -> int:
             raise ConfigError(f"{args.output} is not a directory")
         if args.output.is_dir() and any(args.output.iterdir()) and not args.overwrite:
             raise ConfigError(f"{args.output} is not empty; pass --overwrite to replace results")
+        if args.command == "showcase":
+            return _showcase(args, config)
         source, reference, description, limit = _open_source(args, config)
     except ConfigError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -75,6 +83,17 @@ def main(argv: list[str] | None = None) -> int:
     metadata = write_run(args.output, result, config, description, reference)
     _report(metadata, args.output)
     return EXIT_CODES[result.status]
+
+
+def _showcase(args: argparse.Namespace, config: Config) -> int:
+    from .nuscenes_source import NuScenesScanSource, open_dataset
+    from .showcase import write_showcase
+
+    dataset = open_dataset(args.data_root, args.version)
+    source = NuScenesScanSource(dataset, args.scene)
+    for path in write_showcase(args.output, dataset, source, config, args.max_scans):
+        print(f"{path}  {path.stat().st_size / 1e6:.1f} MB")
+    return 0
 
 
 def _open_source(

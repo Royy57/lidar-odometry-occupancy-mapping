@@ -103,6 +103,29 @@ class NuScenesScanSource:
         )
 
 
+def nearest_camera_images(
+    dataset: Any, scene: dict, timestamps_us: list[int], channel: str = "CAM_FRONT"
+) -> list[Path]:
+    """Image taken closest to each timestamp, for illustration only."""
+    records = []
+    token = dataset.get("sample", scene["first_sample_token"])["data"].get(channel)
+    while token:
+        record = dataset.get("sample_data", token)
+        records.append(record)
+        token = record["next"]
+    if not records:
+        raise DataError(f"{scene['name']} has no {channel} images")
+    times = np.array([record["timestamp"] for record in records])
+    paths = [
+        Path(dataset.dataroot) / records[int(np.abs(times - t).argmin())]["filename"]
+        for t in timestamps_us
+    ]
+    for path in paths:
+        if not path.is_file():
+            raise DataError(f"missing camera image {path}")
+    return paths
+
+
 class NuScenesReference:
     """Dataset ego poses, read only after estimation has finished."""
 

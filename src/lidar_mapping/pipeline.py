@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
 from itertools import islice
@@ -13,7 +14,7 @@ from .config import Config
 from .errors import DataError, MapBoundsError
 from .occupancy import OccupancyGrid, select_rays
 from .odometry import FrameToFrameOdometry
-from .preprocessing import prepare_scan
+from .preprocessing import PreparedScan, prepare_scan
 from .registration import Registration
 from .scans import ScanSource
 
@@ -60,11 +61,17 @@ class RunResult:
         return np.array([r.T_world_ego for r in self.accepted]).reshape(-1, 4, 4)
 
 
-def run(source: ScanSource, config: Config, max_scans: int | None = None) -> RunResult:
+def run(
+    source: ScanSource,
+    config: Config,
+    max_scans: int | None = None,
+    on_mapped: Callable[[PreparedScan, np.ndarray, OccupancyGrid], None] | None = None,
+) -> RunResult:
     """Process scans until the source ends, the limit is reached or a check fails.
 
     Expected failures do not raise: they end the run with a status, a reason and
-    everything computed so far.
+    everything computed so far. ``on_mapped`` sees each mapped scan with its pose and
+    the updated grid, before the points are discarded.
     """
     result = RunResult(OccupancyGrid(config.mapping))
     odometry = FrameToFrameOdometry(config.registration)
@@ -92,6 +99,8 @@ def run(source: ScanSource, config: Config, max_scans: int | None = None) -> Run
                 except MapBoundsError as exc:
                     result.status, result.reason = Status.LEFT_MAP, str(exc)
                 clock.lap("map")
+                if mapped and on_mapped is not None:
+                    on_mapped(prepared, step.T_world_ego, result.grid)
             result.records.append(
                 ScanRecord(
                     token=scan.token,
