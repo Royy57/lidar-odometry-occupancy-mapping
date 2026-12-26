@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "lidar-odometry-occupancy-mapping"
 version = "0.1.0"
-description = "Frame-to-frame LiDAR odometry with Open3D ICP and log-odds occupancy grid mapping for nuScenes"
+description = "LiDAR odometry with Open3D ICP and log-odds occupancy grid mapping for nuScenes"
 readme = "README.md"
 requires-python = ">=3.10,<3.13"
 authors = [{ name = "Souvik Roy" }]

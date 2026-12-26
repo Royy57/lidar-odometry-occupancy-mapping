@@ -1,0 +1,6 @@
+# ICP aligns each scan to the previous scan only, instead of to a local map.
+#
+# Every small alignment error stays in the trajectory, so heading and position
+# drift faster. Everything not listed keeps its default.
+registration:
+  local_map_radius_m: null

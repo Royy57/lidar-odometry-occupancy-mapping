@@ -13,7 +13,7 @@ import numpy as np
 from .config import Config
 from .errors import DataError, MapBoundsError
 from .occupancy import OccupancyGrid, select_rays
-from .odometry import FrameToFrameOdometry
+from .odometry import LidarOdometry
 from .preprocessing import PreparedScan, prepare_scan
 from .registration import Registration
 from .scans import ScanSource
@@ -74,7 +74,7 @@ def run(
     the updated grid, before the points are discarded.
     """
     result = RunResult(OccupancyGrid(config.mapping))
-    odometry = FrameToFrameOdometry(config.registration)
+    odometry = LidarOdometry(config.registration)
     scans = islice(iter(source), max_scans)
     start = time.perf_counter()
     try:

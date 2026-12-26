@@ -36,6 +36,11 @@ class RegistrationConfig:
     min_points: int = 100
     min_fitness: float = 0.25
     max_rmse_m: float = 0.8
+    local_map_radius_m: float | None = 50.0
+    """Align each scan to all earlier points within this horizontal distance of the
+    vehicle. None aligns to the previous scan only."""
+    local_map_voxel_m: float = 0.4
+    """The local map keeps one point per voxel of this size."""
 
 
 @dataclass(frozen=True)
@@ -177,6 +182,11 @@ def _validate(config: Config) -> None:
         (reg.max_iterations >= 1, "max_iterations must be at least 1"),
         (0 <= reg.min_fitness <= 1, "min_fitness must lie in [0, 1]"),
         (reg.max_rmse_m > 0, "max_rmse_m must be positive"),
+        (
+            reg.local_map_radius_m is None or reg.local_map_radius_m > 0,
+            "local_map_radius_m must be positive or null",
+        ),
+        (reg.local_map_voxel_m > 0, "local_map_voxel_m must be positive"),
         (
             cells >= 1 and math.isclose(cells, round(cells), rel_tol=1e-9),
             "size_m must be a positive whole multiple of resolution_m",

@@ -5,7 +5,8 @@
 Estimates a vehicle's motion from consecutive LiDAR scans and draws a probabilistic
 bird's-eye map from those estimates. Written for [nuScenes](https://www.nuscenes.org/).
 
-- **Odometry:** frame-to-frame point-to-point ICP (Open3D), chained into 3D poses.
+- **Odometry:** point-to-point ICP (Open3D) of each scan against a local map of earlier
+  scans, chained into 3D poses. Plain scan-to-scan ICP is available for comparison.
 - **Mapping:** 2D occupancy grid with log-odds updates along Bresenham rays.
 - **Evaluation:** against reference poses that the estimator never sees.
 
@@ -15,10 +16,11 @@ to the first vehicle pose. There is no loop closure, so drift is expected.
 Tested on a synthetic scene with exact ground truth and on all ten scenes of nuScenes
 `v1.0-mini`.
 
-**Leaving ground points out of ICP makes the difference.** Same scene, same code, one
-setting changed ([why](#nuscenes-v10-mini)):
+**From smeared to sharp in two steps.** Leaving ground points out of ICP fixes the
+distance, and aligning to a local map instead of the previous scan removes most of the
+drift ([details](#nuscenes-v10-mini)):
 
-![Side by side: smeared map with all points, sharp map without ground points](docs/images/scene-0916_comparison.gif)
+![Three maps side by side: scan to scan with all points, without ground points, and scan to local map](docs/images/scene-0916_comparison.gif)
 
 All 399 LiDAR sweeps of the scene, placed with the estimated trajectory and coloured by
 height. The orange arc beside the start of the path is the trail of a moving bus.
@@ -106,24 +108,27 @@ out-of-range values are errors. The effective values are saved with each run.
 
 ### nuScenes v1.0-mini
 
-All sweeps (about 20 s) of each scene, compared with the dataset's ego poses. "Path ratio"
-is estimated over true path length, so 1.00 is ideal. "Error" is the final horizontal
-position error.
+All sweeps (about 20 s) of each scene, compared with the dataset's ego poses. "Error" is
+the final horizontal position error.
 
-| Scene | Distance driven | All points: path ratio | All points: error | Default: path ratio | Default: error | Default: heading error |
-|---|---:|---:|---:|---:|---:|---:|
-| scene-0061 | 91.3 m | 0.69 | 22.6 m | 0.95 | 4.8 m | -13.9° |
-| scene-0103 | 117.9 m | 0.68 | 38.7 m | 0.96 | 5.2 m | 1.1° |
-| scene-0553 | parked | - | 2.2 m | - | 2.4 m | 7.5° |
-| scene-0655 | 162.9 m | 0.56 | 73.0 m | 0.91 | 19.5 m | -7.4° |
-| scene-0757 | 27.3 m | 0.84 | 10.9 m | 1.09 | 3.9 m | 3.4° |
-| scene-0796 | 236.9 m | 0.66 | 101.2 m | 0.98 | 12.2 m | -1.7° |
-| scene-0916 | 93.5 m | 0.76 | 16.7 m | 0.96 | 5.3 m | -2.4° |
-| scene-1077 | 252.0 m | 0.74 | 73.5 m | 1.01 | 13.0 m | -2.6° |
-| scene-1094 | 126.4 m | 0.79 | 37.4 m | 1.00 | 21.3 m | -15.6° |
-| scene-1100 | 1.1 m | - | 1.3 m | - | 1.3 m | 1.7° |
+| Scene | Distance driven | 1. Scan to scan, all points | 2. Ground points left out | 3. Scan to local map (default) |
+|---|---:|---:|---:|---:|
+| scene-0061 | 91.3 m | 22.6 m | 4.8 m | **0.3 m** |
+| scene-0103 | 117.9 m | 38.7 m | 5.2 m | **0.2 m** |
+| scene-0553 | parked | 2.2 m | 2.4 m | **0.1 m** |
+| scene-0655 | 162.9 m | 73.0 m | 19.5 m | **1.2 m** |
+| scene-0757 | 27.3 m | 10.9 m | 3.9 m | **0.2 m** |
+| scene-0796 | 236.9 m | 101.2 m | 12.2 m | **1.0 m** |
+| scene-0916 | 93.5 m | 16.7 m | 5.3 m | **0.3 m** |
+| scene-1077 | 252.0 m | 73.5 m | 13.0 m | **2.3 m** |
+| scene-1094 | 126.4 m | 37.4 m | 21.3 m | **0.6 m** |
+| scene-1100 | 1.1 m | 1.3 m | 1.3 m | **0.1 m** |
 
-These runs used `--set mapping.size_m=700`.
+The largest final heading error falls from 37.7° with method 1 to 15.6° with method 2 and
+0.5° with method 3. Reproduce the first two with
+`--config configs/all_points.yaml` and `--config configs/frame_to_frame.yaml`.
+
+#### Step 1: leave ground points out
 
 **With all points, ICP underestimates motion by 16 to 44%, and the quality
 checks do not notice.** Each LiDAR beam draws a ring on the ground. The rings are centred
@@ -132,7 +137,7 @@ ring to ring, concludes that those points did not move, and pulls the whole esti
 towards zero. Fitness stays near 1.0 because every point finds a neighbour. High fitness
 means the clouds overlap, not that the motion is right.
 
-| ICP on all points | Default: ground points left out of ICP |
+| Scan to scan, all points | Scan to scan, ground points left out |
 |---|---|
 | ![Smeared map](docs/images/scene-0061_all_points_map.png) | ![Sharp map](docs/images/scene-0061_default_map.png) |
 
@@ -140,36 +145,44 @@ means the clouds overlap, not that the motion is right.
 
 ![Diagnostics with all points](docs/images/scene-0061_all_points_diagnostics.png)
 
-By default, points below 0.3 m are therefore left out of ICP. Use
-`--config configs/all_points.yaml` to reproduce the all-points results.
+Points below 0.3 m are therefore left out of ICP.
 
-**The filter does not fix everything.** Heading drift remains, up to 16° in scene-1094, and
-it turns into position error as the vehicle drives on. scene-0655 recovers 91% of the
-distance overall but only 74% over its first 100 sweeps. The road there runs between long
-parallel walls, which look the same as the vehicle moves along them, so little is left to
-fix the forward position. Raising the height limit made that part worse (0.62 at 1.0 m).
-Point-to-plane ICP or a motion prior would be the next thing to try. When the vehicle
-stands almost still, as in scene-0553 and scene-1100, the estimate wanders by 1 to 2.5 m.
+#### Step 2: align to a local map
+
+Scan-to-scan ICP keeps every small alignment error in the trajectory. Heading errors hurt
+most, because they turn into position errors as the vehicle drives on. Aligning each scan
+to the points of all earlier scans within 50 m means that the same wall is matched to the
+same place for as long as it is nearby, so errors build up far more slowly.
+
+The map keeps the first point seen in each 0.4 m voxel. This also helps on roads between
+long parallel walls, such as scene-0655, where a single previous scan says little about
+forward motion.
+
+**What remains.** There is still no loop closure, so drift is slower but not gone. Height
+is not verified: nuScenes reference poses always have z = 0, while the estimate climbs by
+up to 17 m over 252 m in scene-1077, most likely from slow pitch drift. The 2D map barely
+depends on height. scene-0757 drives slowly and stops, and small jitter makes its
+estimated path 6% too long although the end position is right.
 
 ### Synthetic scene
 
 60 scans, 29.5 m, exact ground truth:
 
-| | All points | Default |
-|---|---:|---:|
-| Path ratio | 0.62 | 1.01 |
-| Final horizontal error | 11.34 m | 0.28 m |
-| Final 3D error | 11.34 m | 0.98 m |
-| Final heading error | -0.97° | 0.47° |
+| | Scan to scan, all points | Ground points left out | Scan to local map (default) |
+|---|---:|---:|---:|
+| Path ratio | 0.62 | 1.01 | 1.00 |
+| Final horizontal error | 11.34 m | 0.28 m | 0.10 m |
+| Final 3D error | 11.34 m | 0.98 m | 0.81 m |
+| Final heading error | -0.97° | 0.47° | 0.03° |
 
-Over four other scene seeds (30 scans each) the path ratio was 0.62 to 0.68 with all
-points and 0.94 to 1.05 with the filter. The filter weakens the hold on height, pitch and
-roll, which is why the 3D error is larger. The 2D map barely depends on those.
+"Path ratio" is estimated over true path length. Over four other scene seeds (30 scans
+each), the default ended within 0.07 m horizontally. Leaving out the ground weakens the
+hold on height, pitch and roll, which is why the 3D error is larger.
 
 ## How it works
 
 ```text
-ScanSource -> prepare_scan -> FrameToFrameOdometry -> OccupancyGrid -> write_run
+ScanSource -> prepare_scan ->    LidarOdometry     -> OccupancyGrid -> write_run
  (nuScenes or   range filter,    ICP, checks,           rays, Bresenham,    |
   synthetic)    ego frame,       pose chain             log odds         ReferenceSource
                 voxel grid                                               (evaluation only)
@@ -179,7 +192,7 @@ ScanSource -> prepare_scan -> FrameToFrameOdometry -> OccupancyGrid -> write_run
 |---|---|
 | `scans`, `nuscenes_source`, `synthetic` | Scan type and the two data sources |
 | `preprocessing` | Separate point sets for ICP and mapping |
-| `registration`, `odometry` | One ICP alignment with its checks; the pose chain |
+| `registration`, `local_map`, `odometry` | One ICP alignment with its checks; the point map it aligns to; the pose chain |
 | `occupancy` | Ray selection, Bresenham, grid updates |
 | `pipeline` | Sequential loop, status and partial results |
 | `evaluation`, `plotting`, `outputs`, `cli` | Metrics, figures, files, commands |
@@ -193,8 +206,8 @@ Points are homogeneous column vectors and `T_A_B` maps coordinates from B into A
   own ego frame with the calibrated extrinsics.
 - **World W:** the first ego frame, so `T_W_0` is the identity.
 
-ICP aligns the current scan (source) to the previous one (target), starting from the
-identity, and returns `T_prev_cur`. Poses follow `T_W_cur = T_W_prev @ T_prev_cur`.
+ICP aligns the current scan (source) to the local map (target), expressed in the previous
+ego frame. It starts from the identity and returns `T_prev_cur`. Poses follow `T_W_cur = T_W_prev @ T_prev_cur`.
 Driving forward gives a positive x translation.
 
 ### Map updates
@@ -211,8 +224,8 @@ Row grows with y and column with x. For each scan:
 
 ## Reading the map: known artifacts
 
-- **Drift.** Every pose builds on the previous one and nothing corrects past errors.
-  Walls seen again later land slightly elsewhere and appear doubled or smeared.
+- **Drift.** The local map slows drift, but nothing corrects past errors. Walls seen again
+  after a long loop would land slightly elsewhere and appear doubled or smeared.
 - **Moving-object trails.** The map assumes a static world. A moving vehicle marks cells
   occupied wherever it is seen. Later rays clear them only if they pass through again,
   so trails remain. Moving objects also disturb ICP a little.

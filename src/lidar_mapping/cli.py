@@ -25,7 +25,7 @@ EXIT_USAGE = 2
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="lidar-mapping",
-        description="Frame-to-frame LiDAR odometry and occupancy grid mapping.",
+        description="LiDAR odometry and occupancy grid mapping.",
         epilog="Exit status: 0 completed, 2 bad arguments or configuration, 3 data error, "
         "4 registration rejected, 5 sensor left the map, 130 interrupted.",
     )

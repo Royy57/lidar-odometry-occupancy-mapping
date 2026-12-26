@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from .config import Config
-from .errors import DataError
+from .errors import ConfigError, DataError
 from .evaluation import reference_in_world
 from .nuscenes_source import NuScenesReference, NuScenesScanSource, nearest_camera_images
 from .occupancy import OccupancyGrid
@@ -84,13 +84,17 @@ class _View:
 def write_showcase(
     directory: Path, dataset: Any, source: NuScenesScanSource, config: Config, limit: int | None
 ) -> list[Path]:
-    """Run the scene with and without ground points in ICP and draw the figures."""
-    everything = dataclasses.replace(
-        config,
+    """Run the scene with three odometry variants and draw the figures."""
+    if config.registration.local_map_radius_m is None:
+        raise ConfigError("showcase compares against the local map; set local_map_radius_m")
+    scan_to_scan = dataclasses.replace(
+        config, registration=dataclasses.replace(config.registration, local_map_radius_m=None)
+    )
+    all_points = dataclasses.replace(
+        scan_to_scan,
         preprocessing=dataclasses.replace(config.preprocessing, registration_min_height_m=None),
     )
     result, recorder = _record(source, config, limit)
-    baseline, baseline_recorder = _record(source, everything, limit)
     reference = NuScenesReference(dataset)
     truth = reference_in_world([reference.pose(r.token) for r in result.accepted])
     cameras = nearest_camera_images(
@@ -106,8 +110,9 @@ def write_showcase(
         paths[2],
         _comparison_frames(
             [
-                ("ICP on all points", baseline, baseline_recorder),
-                ("Ground points left out", result, recorder),
+                ("1. Scan to scan, all points", *_record(source, all_points, limit)),
+                ("2. Ground points left out", *_record(source, scan_to_scan, limit)),
+                ("3. Scan to local map", result, recorder),
             ],
             truth,
         ),
@@ -163,13 +168,17 @@ def _mapping_frames(
 def _comparison_frames(
     runs: list[tuple[str, RunResult, _Recorder]], truth: np.ndarray
 ) -> list[Image.Image]:
-    pixels, header = 500, 64
+    pixels, header = 400, 64
     view = _view_of([result for _, result, _ in runs], pixels)
     true_distance = _travelled(truth)
     distances = [_travelled(result.poses) for _, result, _ in runs]
     frames = []
     for i, scan in enumerate(runs[0][2].frame_scans):
-        frame = Image.new("RGB", (3 * MARGIN + 2 * pixels, header + pixels + MARGIN), "white")
+        frame = Image.new(
+            "RGB",
+            ((len(runs) + 1) * MARGIN + len(runs) * pixels, header + pixels + MARGIN),
+            "white",
+        )
         draw = ImageDraw.Draw(frame)
         for j, (title, result, recorder) in enumerate(runs):
             left = MARGIN + j * (pixels + MARGIN)
